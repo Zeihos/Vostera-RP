@@ -62,3 +62,12 @@ jobs:
         env:
           VOSTERA_DB_CI_PASSWORD: ci-password-only
         run: bash Мод/tools/run-db-probe.sh
+      - name: Проверить Argon2id в базе после остановки open.mp
+        env:
+          MYSQL_PWD: ci-password-only
+        run: |
+          set -euo pipefail
+          count="$(mariadb -h 127.0.0.1 -u vostera_ci vostera_ci --batch --skip-column-names -e "SELECT COUNT(*) FROM vostera_accounts WHERE id=1 AND password_hash LIKE '\$argon2id\$%';")"
+          test "$count" = "1"
+          echo "OK: MariaDB хранит PHC Argon2id, а не пароль открытым текстом"
+
