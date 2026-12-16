@@ -64,17 +64,19 @@ def main(binary, directory):
                 raise RuntimeError("open.mp did not respond to the UDP probe")
             print("OK: isolated open.mp responded to UDP query")
             marker = "VOSTERA-DBPROBE:PASS prepared-select"
+            auth_marker = "VOSTERA-AUTHPROBE:PASS argon2id-hash-store-positive-negative"
             while time.monotonic() - began < 30:
                 captured = tail(stdout) + "\n" + tail(directory / "vostera-db-server.log")
-                if "VOSTERA-DBPROBE:FAIL" in captured:
+                if "VOSTERA-DBPROBE:FAIL" in captured or "VOSTERA-AUTHPROBE:FAIL" in captured:
                     raise RuntimeError("Database probe failed (see log)")
-                if marker in captured:
+                if marker in captured and auth_marker in captured:
                     print("OK: Pawn callback read zero wallet/jobs from real MariaDB")
+                    print("OK: Argon2id hash persisted, correct password accepted, wrong password rejected")
                     return
                 if proc.poll() is not None:
                     raise RuntimeError("open.mp terminated before MySQL callback")
                 time.sleep(0.2)
-            raise RuntimeError("Pawn/MariaDB callback did not confirm successful query")
+            raise RuntimeError("Pawn/MariaDB or Argon2id callback did not confirm both checks")
     finally:
         if proc is not None and proc.poll() is None:
             try:
