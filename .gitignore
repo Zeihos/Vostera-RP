@@ -44,3 +44,6 @@ Thumbs.db
 
 # Pawn: тестовый AMX загружается как CI artifact, не в Git
 Мод/build/
+
+# No database login files in public git
+**/mysql.ini
