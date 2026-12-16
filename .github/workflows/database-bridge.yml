@@ -1,0 +1,64 @@
+name: Pawn / MariaDB — проверка соединения
+
+on:
+  push:
+    paths:
+      - 'Мод/prototypes/vostera_database_probe.pwn'
+      - 'Мод/tools/build-db-probe.sh'
+      - 'Мод/tools/run-db-probe.sh'
+      - 'Мод/tools/smoke-db-probe.py'
+      - '.github/workflows/database-bridge.yml'
+      - 'Мод/sql/**'
+  pull_request:
+    paths:
+      - 'Мод/prototypes/vostera_database_probe.pwn'
+      - 'Мод/tools/build-db-probe.sh'
+      - 'Мод/tools/run-db-probe.sh'
+      - 'Мод/tools/smoke-db-probe.py'
+      - '.github/workflows/database-bridge.yml'
+      - 'Мод/sql/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-only
+          MARIADB_DATABASE: vostera_ci
+          MARIADB_USER: vostera_ci
+          MARIADB_PASSWORD: ci-password-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+    steps:
+      - name: Получить репозиторий
+        uses: actions/checkout@v4
+      - name: Скомпилировать отдельный DB Probe AMX
+        run: bash Мод/tools/build-db-probe.sh
+      - name: Установить 32-битные библиотеки и клиент MariaDB
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libc6:i386 libstdc++6:i386 libatomic1:i386 mariadb-client
+      - name: Создать тестовую схему и аккаунт
+        env:
+          MYSQL_PWD: ci-password-only
+        run: |
+          mariadb -h 127.0.0.1 -u vostera_ci vostera_ci < Мод/sql/001_accounts.sql
+          mariadb -h 127.0.0.1 -u vostera_ci vostera_ci < Мод/sql/002_awards.sql
+          mariadb -h 127.0.0.1 -u vostera_ci vostera_ci -e "INSERT INTO vostera_accounts(id, username, password_hash) VALUES(1,'CI_Probe','NOT_A_REAL_PASSWORD_HASH'); INSERT INTO vostera_progress(account_id) VALUES(1);"
+      - name: Проверить реальное чтение прогресса из Pawn
+        env:
+          VOSTERA_DB_CI_PASSWORD: ci-password-only
+        run: bash Мод/tools/run-db-probe.sh
